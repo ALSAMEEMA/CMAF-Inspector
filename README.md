@@ -1,5 +1,7 @@
 # 📦 CMAF / fMP4 Inspector
 
+**[▶ Live Demo](https://alsameema.github.io/CMAF-Inspector/)**
+
 A browser-based ISO BMFF box structure analyzer with tree visualization, hex/binary viewer, DRM decoding, and spec references aligned to ISO 14496-12:2026.
 
 **Zero dependencies. Pure HTML/CSS/JS. Works entirely in your browser — no files are uploaded anywhere.**
