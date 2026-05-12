@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CMAF / fMP4 Inspector</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <div class="header-left">
+      <h1>📦 CMAF / fMP4 Inspector</h1>
+      <span class="subtitle">ISO BMFF Box Structure Analyzer</span>
+    </div>
+    <button id="themeToggle" class="theme-toggle" title="Toggle theme" aria-label="Toggle theme">🌙</button>
+  </header>
+
+  <main>
+    <!-- FILE INPUT -->
+    <div class="input-section glass-card">
+      <div id="dropZone" class="drop-zone">
+        <div class="drop-zone-content">
+          <span class="drop-icon">📂</span>
+          <span class="drop-text">Drop MP4 / M4S / CMAF file here</span>
+          <span class="drop-hint">or click to browse · supports .mp4 .m4s .m4a .m4v .cmaf .fmp4</span>
+        </div>
+        <input type="file" id="fileInput" accept=".mp4,.m4s,.m4a,.m4v,.cmaf,.fmp4,.m4f,.ismv,.isma" />
+      </div>
+
+      <div class="url-row">
+        <input type="text" id="fileUrl" class="url-input" placeholder="Or enter file URL (https://...)" />
+        <button id="loadUrlBtn" class="action-btn">Load URL</button>
+      </div>
+    </div>
+
+    <!-- LOADING -->
+    <div id="loading" class="loading" style="display:none;">
+      <div class="spinner"></div>
+      <span>Parsing file...</span>
+    </div>
+
+    <!-- ERROR -->
+    <div id="errorBox" class="error-box" style="display:none;"></div>
+
+    <!-- RESULTS -->
+    <div class="results" style="display:none;">
+      <div class="results-header">
+        <h2>Analysis Results</h2>
+        <div class="results-actions">
+          <button id="copyResultsBtn" class="icon-btn" title="Copy results" style="display:none;">📋</button>
+          <button id="exportJsonBtn" class="icon-btn" title="Export as JSON" style="display:none;">💾</button>
+        </div>
+      </div>
+
+      <!-- FILE SUMMARY -->
+      <div id="fileSummary" class="glass-card file-summary"></div>
+
+      <!-- BOX TREE -->
+      <div id="boxTree" class="glass-card box-tree-container">
+        <div class="box-tree-header">
+          <h3>Box Structure</h3>
+          <div class="box-tree-actions">
+            <button id="expandAllBtn" class="small-btn">Expand All</button>
+            <button id="collapseAllBtn" class="small-btn">Collapse All</button>
+          </div>
+        </div>
+        <div id="boxTreeContent" class="box-tree"></div>
+      </div>
+    </div>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>
