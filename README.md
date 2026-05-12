@@ -119,12 +119,6 @@ Every box shows its ISO/IEC specification reference when expanded:
 
 ---
 
-## Screenshot
-
-> *Open `index.html` in a browser and drop a file to see it in action*
-
----
-
 ## Tech Stack
 
 - **HTML5** — semantic markup
