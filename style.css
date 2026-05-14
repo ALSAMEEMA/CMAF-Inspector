@@ -931,3 +931,228 @@ main {
 .results {
   animation: fadeIn 0.3s ease;
 }
+
+/* ============================
+   MANIFEST SCANNER
+   ============================ */
+.manifest-section {
+  margin-top: 16px;
+}
+
+.manifest-header {
+  margin-bottom: 12px;
+}
+
+.manifest-header h3 {
+  margin: 0 0 4px;
+  font-size: 1.1rem;
+  color: var(--text-primary);
+}
+
+.manifest-hint {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.manifest-options {
+  margin-top: 8px;
+}
+
+.toggle-label {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.manifest-results {
+  margin-top: 16px;
+}
+
+.manifest-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+}
+
+.manifest-format-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  letter-spacing: 0.5px;
+}
+
+.manifest-type-badge {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+}
+
+.manifest-type-video { background: #1b5e2010; color: #4caf50; border: 1px solid #4caf5040; }
+.manifest-type-audio { background: #0d47a110; color: #42a5f5; border: 1px solid #42a5f540; }
+.manifest-type-subtitles, .manifest-type-text { background: #f57f1710; color: #ffa726; border: 1px solid #ffa72640; }
+.manifest-type-iframe { background: #7b1fa210; color: #ab47bc; border: 1px solid #ab47bc40; }
+.manifest-type-media { background: #00695c10; color: #26a69a; border: 1px solid #26a69a40; }
+
+.manifest-total {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-left: auto;
+}
+
+.manifest-track-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.manifest-track-card {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  transition: border-color 0.2s;
+}
+
+.manifest-track-card:hover {
+  border-color: var(--accent-border);
+}
+
+.manifest-track-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.manifest-track-icon {
+  font-size: 1.1rem;
+}
+
+.manifest-track-type {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 5px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.manifest-track-label {
+  font-size: 0.85rem;
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.manifest-track-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.manifest-detail-item {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.manifest-detail-item code {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.72rem;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--bg-tertiary);
+}
+
+.manifest-detail-error {
+  color: var(--error-text, #ef5350);
+}
+
+.manifest-track-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.manifest-track-actions .action-btn.small-btn {
+  font-size: 0.78rem;
+  padding: 5px 12px;
+  border-radius: 6px;
+}
+
+.manifest-init-url {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  font-family: 'JetBrains Mono', monospace;
+  word-break: break-all;
+  max-width: 100%;
+}
+
+.manifest-no-init {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.manifest-empty {
+  text-align: center;
+  padding: 20px;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+/* Source URL in file summary */
+.summary-source-url {
+  margin: 6px 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.source-url-label {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.source-url-value {
+  font-size: 0.72rem;
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--text-secondary);
+  background: var(--bg-tertiary);
+  padding: 3px 8px;
+  border-radius: 4px;
+  word-break: break-all;
+  max-width: 100%;
+}
+
+.copy-url-inline-btn {
+  background: none;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 2px 6px;
+  cursor: pointer;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  transition: background 0.2s;
+}
+
+.copy-url-inline-btn:hover {
+  background: var(--bg-tertiary);
+}

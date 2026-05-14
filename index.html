@@ -31,9 +31,28 @@
       </div>
 
       <div class="url-row">
-        <input type="text" id="fileUrl" class="url-input" placeholder="Or enter file URL (https://...)" />
+        <input type="text" id="fileUrl" class="url-input" placeholder="Or enter file URL (https://...)" list="urlHistory" autocomplete="off" />
+        <datalist id="urlHistory"></datalist>
         <button id="loadUrlBtn" class="action-btn">Load URL</button>
       </div>
+    </div>
+
+    <!-- MANIFEST SCANNER -->
+    <div class="input-section glass-card manifest-section">
+      <div class="manifest-header">
+        <h3>📡 Manifest Scanner</h3>
+        <span class="manifest-hint">Parse HLS/DASH manifest to discover and inspect init segments</span>
+      </div>
+      <div class="url-row">
+        <input type="text" id="manifestUrl" class="url-input" placeholder="Enter HLS (.m3u8) or DASH (.mpd) manifest URL" list="urlHistory" autocomplete="off" />
+        <button id="loadManifestBtn" class="action-btn">Scan</button>
+      </div>
+      <div class="manifest-options">
+        <label class="toggle-label"><input type="checkbox" id="manifestCorsToggle" checked /> Use CORS proxy</label>
+      </div>
+      <div id="manifestError" class="error-box" style="display:none;"></div>
+      <div id="manifestLoading" class="loading" style="display:none;"><div class="spinner"></div><span>Scanning manifest...</span></div>
+      <div id="manifestResults" class="manifest-results"></div>
     </div>
 
     <!-- LOADING -->

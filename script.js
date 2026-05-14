@@ -25,6 +25,55 @@
 
   let parsedData = null; // last parse result
 
+  // ── URL History ──
+  const URL_HISTORY_KEY = 'cmaf-url-history';
+  const MAX_URL_HISTORY = 15;
+
+  function getUrlHistory() {
+    try { return JSON.parse(localStorage.getItem(URL_HISTORY_KEY) || '[]'); }
+    catch { return []; }
+  }
+
+  function addUrlToHistory(url) {
+    try {
+      let history = getUrlHistory();
+      history = history.filter(h => h !== url);
+      history.unshift(url);
+      if (history.length > MAX_URL_HISTORY) history = history.slice(0, MAX_URL_HISTORY);
+      localStorage.setItem(URL_HISTORY_KEY, JSON.stringify(history));
+      refreshUrlDatalist();
+    } catch {}
+  }
+
+  function refreshUrlDatalist() {
+    const dl = $('urlHistory');
+    if (!dl) return;
+    dl.innerHTML = '';
+    getUrlHistory().forEach(url => {
+      const opt = document.createElement('option');
+      opt.value = url;
+      opt.label = url.length > 60 ? '...' + url.slice(-57) : url;
+      dl.appendChild(opt);
+    });
+  }
+
+  // Show datalist dropdown on focus (workaround for some browsers)
+  fileUrlInput.addEventListener('focus', () => {
+    if (!fileUrlInput.value && getUrlHistory().length) {
+      fileUrlInput.value = ' ';
+      fileUrlInput.value = '';
+    }
+  });
+  $('manifestUrl').addEventListener('focus', () => {
+    const el = $('manifestUrl');
+    if (!el.value && getUrlHistory().length) {
+      el.value = ' ';
+      el.value = '';
+    }
+  });
+
+  refreshUrlDatalist();
+
   // ── Theme ──
   const savedTheme = localStorage.getItem('cmaf-theme') || 'dark';
   document.documentElement.setAttribute('data-theme', savedTheme);
@@ -97,6 +146,11 @@
   });
 
   async function handleUrl(url) {
+    // Clear manifest scanner state
+    $('manifestUrl').value = '';
+    $('manifestResults').innerHTML = '';
+    $('manifestError').style.display = 'none';
+    $('manifestLoading').style.display = 'none';
     showLoading();
     try {
       // Validate URL format
@@ -125,6 +179,7 @@
       }
 
       const fileName = url.split('/').pop().split('?')[0] || 'remote-file';
+      addUrlToHistory(url);
       processBuffer(buffer, fileName, buffer.byteLength);
     } catch (err) {
       hideLoading();
@@ -147,6 +202,11 @@
 
   // ── File Handler ──
   function handleFile(file) {
+    // Clear manifest scanner state
+    $('manifestUrl').value = '';
+    $('manifestResults').innerHTML = '';
+    $('manifestError').style.display = 'none';
+    $('manifestLoading').style.display = 'none';
     showLoading();
     const reader = new FileReader();
     reader.onload = () => {
@@ -160,7 +220,7 @@
   }
 
   // ── Core Processing ──
-  function processBuffer(buffer, fileName, fileSize) {
+  function processBuffer(buffer, fileName, fileSize, sourceUrl) {
     try {
       const data = new DataView(buffer);
       const boxes = parseBoxes(data, 0, buffer.byteLength, buffer);
@@ -174,7 +234,7 @@
         );
       }
 
-      parsedData = { fileName, fileSize, boxes, buffer };
+      parsedData = { fileName, fileSize, boxes, buffer, sourceUrl };
       renderResults(parsedData);
       hideLoading();
       resultsEl.style.display = '';
@@ -1729,6 +1789,9 @@
     let html = `<div class="summary-title">${escHtml(fileName)}`;
     badges.forEach(b => { html += ` <span class="badge ${b.cls}">${b.text}</span>`; });
     html += `</div>`;
+    if (data.sourceUrl) {
+      html += `<div class="summary-source-url"><span class="source-url-label">Source URL:</span> <code class="source-url-value" title="${escHtml(data.sourceUrl)}">${escHtml(data.sourceUrl)}</code><button class="copy-url-inline-btn" data-url="${escHtml(data.sourceUrl)}">📋</button></div>`;
+    }
     html += `<div class="summary-grid">`;
     html += summaryItem('File Size', info.fileSize);
     html += summaryItem('Total Boxes', info.boxCount);
@@ -1756,6 +1819,17 @@
     }
 
     fileSummaryEl.innerHTML = html;
+
+    // Bind copy button for source URL
+    const copyUrlBtn = fileSummaryEl.querySelector('.copy-url-inline-btn');
+    if (copyUrlBtn) {
+      copyUrlBtn.addEventListener('click', () => {
+        navigator.clipboard.writeText(copyUrlBtn.dataset.url).then(() => {
+          copyUrlBtn.textContent = '✓';
+          setTimeout(() => { copyUrlBtn.textContent = '📋'; }, 1500);
+        });
+      });
+    }
   }
 
   function summaryItem(label, value) {
@@ -2320,6 +2394,534 @@
       if (b.children?.length) obj.children = cleanForExport(b.children);
       return obj;
     });
+  }
+
+  // ======================================================================
+  //  MANIFEST SCANNER
+  // ======================================================================
+
+  const manifestUrlInput = $('manifestUrl');
+  const loadManifestBtn = $('loadManifestBtn');
+  const manifestError = $('manifestError');
+  const manifestLoading = $('manifestLoading');
+  const manifestResults = $('manifestResults');
+  const manifestCorsToggle = $('manifestCorsToggle');
+
+  const CORS_PROXIES = [
+    url => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(url),
+    url => 'https://corsproxy.io/?' + encodeURIComponent(url)
+  ];
+
+  function showManifestError(msg) {
+    manifestError.textContent = msg;
+    manifestError.style.display = 'block';
+  }
+
+  function clearManifestError() {
+    manifestError.style.display = 'none';
+  }
+
+  async function fetchWithCors(url) {
+    const useCors = manifestCorsToggle?.checked;
+
+    // Try direct first
+    try {
+      const resp = await fetch(url, { mode: 'cors' });
+      if (resp.ok) return await resp.text();
+    } catch {}
+
+    if (!useCors) throw new Error('Direct fetch failed. Enable CORS proxy or download the file manually.');
+
+    // Try CORS proxies
+    for (const proxyFn of CORS_PROXIES) {
+      try {
+        const resp = await fetch(proxyFn(url));
+        if (resp.ok) return await resp.text();
+      } catch {}
+    }
+
+    throw new Error('Fetch failed through all proxies. Check the URL or try downloading the manifest manually.');
+  }
+
+  async function fetchBinaryWithCors(url) {
+    const useCors = manifestCorsToggle?.checked;
+
+    try {
+      const resp = await fetch(url, { mode: 'cors' });
+      if (resp.ok) return await resp.arrayBuffer();
+    } catch {}
+
+    if (!useCors) throw new Error('Direct fetch failed. Enable CORS proxy.');
+
+    for (const proxyFn of CORS_PROXIES) {
+      try {
+        const resp = await fetch(proxyFn(url));
+        if (resp.ok) return await resp.arrayBuffer();
+      } catch {}
+    }
+
+    throw new Error('Fetch failed through all proxies.');
+  }
+
+  function resolveUrl(base, relative) {
+    if (!relative) return null;
+    if (/^https?:\/\//i.test(relative)) return relative;
+    try {
+      return new URL(relative, base).href;
+    } catch {
+      // Manual resolution
+      const baseDir = base.substring(0, base.lastIndexOf('/') + 1);
+      return baseDir + relative;
+    }
+  }
+
+  function detectManifestType(text, url) {
+    const trimmed = text.trim();
+    if (trimmed.startsWith('#EXTM3U')) return 'hls';
+    if (trimmed.startsWith('<?xml') || trimmed.includes('<MPD')) return 'dash';
+    if (url && /\.m3u8/i.test(url)) return 'hls';
+    if (url && /\.mpd/i.test(url)) return 'dash';
+    return null;
+  }
+
+  // ── HLS Parser ──
+
+  function parseHLSMaster(text, baseUrl) {
+    const lines = text.split(/\r?\n/);
+    const tracks = [];
+    let isMaster = false;
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
+
+      // Detect master playlist indicators
+      if (line.startsWith('#EXT-X-STREAM-INF:')) {
+        isMaster = true;
+        const attrs = parseHLSAttributes(line.substring('#EXT-X-STREAM-INF:'.length));
+        const uri = lines[i + 1]?.trim();
+        if (uri && !uri.startsWith('#')) {
+          tracks.push({
+            type: 'video',
+            label: buildVideoLabel(attrs),
+            bandwidth: attrs.BANDWIDTH || '',
+            resolution: attrs.RESOLUTION || '',
+            codecs: attrs.CODECS || '',
+            uri: resolveUrl(baseUrl, uri),
+            isVariant: true
+          });
+        }
+      }
+
+      if (line.startsWith('#EXT-X-MEDIA:')) {
+        isMaster = true;
+        const attrs = parseHLSAttributes(line.substring('#EXT-X-MEDIA:'.length));
+        const mediaType = (attrs.TYPE || '').toLowerCase();
+        const uri = attrs.URI;
+        if (uri) {
+          tracks.push({
+            type: mediaType || 'unknown',
+            label: attrs.NAME || attrs['GROUP-ID'] || mediaType,
+            language: attrs.LANGUAGE || '',
+            codecs: attrs.CODECS || '',
+            uri: resolveUrl(baseUrl, uri),
+            isVariant: true,
+            groupId: attrs['GROUP-ID'] || ''
+          });
+        }
+      }
+
+      if (line.startsWith('#EXT-X-I-FRAME-STREAM-INF:')) {
+        isMaster = true;
+        const attrs = parseHLSAttributes(line.substring('#EXT-X-I-FRAME-STREAM-INF:'.length));
+        if (attrs.URI) {
+          tracks.push({
+            type: 'iframe',
+            label: 'I-Frame ' + (attrs.RESOLUTION || attrs.BANDWIDTH || ''),
+            bandwidth: attrs.BANDWIDTH || '',
+            resolution: attrs.RESOLUTION || '',
+            codecs: attrs.CODECS || '',
+            uri: resolveUrl(baseUrl, attrs.URI),
+            isVariant: true
+          });
+        }
+      }
+    }
+
+    return { isMaster, tracks };
+  }
+
+  function parseHLSMediaPlaylist(text, baseUrl) {
+    const lines = text.split(/\r?\n/);
+    let initUri = null;
+    let mapByteRange = null;
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (trimmed.startsWith('#EXT-X-MAP:')) {
+        const attrs = parseHLSAttributes(trimmed.substring('#EXT-X-MAP:'.length));
+        initUri = resolveUrl(baseUrl, attrs.URI);
+        mapByteRange = attrs.BYTERANGE || null;
+        break;
+      }
+    }
+
+    return { initUri, mapByteRange };
+  }
+
+  function parseHLSAttributes(str) {
+    const attrs = {};
+    const regex = /([A-Z0-9-]+)=(?:"([^"]*)"|([^,]*))/g;
+    let m;
+    while ((m = regex.exec(str)) !== null) {
+      attrs[m[1]] = m[2] !== undefined ? m[2] : m[3];
+    }
+    return attrs;
+  }
+
+  function buildVideoLabel(attrs) {
+    const parts = [];
+    if (attrs.RESOLUTION) parts.push(attrs.RESOLUTION);
+    if (attrs.BANDWIDTH) parts.push(Math.round(parseInt(attrs.BANDWIDTH) / 1000) + ' kbps');
+    if (attrs['FRAME-RATE']) parts.push(attrs['FRAME-RATE'] + ' fps');
+    return parts.length ? parts.join(' · ') : 'Video variant';
+  }
+
+  // ── DASH Parser ──
+
+  function parseDASHManifest(text, baseUrl) {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(text, 'text/xml');
+    const err = doc.querySelector('parsererror');
+    if (err) throw new Error('Invalid MPD XML: ' + err.textContent.substring(0, 100));
+
+    const tracks = [];
+    const periods = doc.querySelectorAll('Period');
+
+    periods.forEach((period, pi) => {
+      const periodBaseUrl = getBaseUrl(period, baseUrl);
+      const adaptationSets = period.querySelectorAll('AdaptationSet');
+
+      adaptationSets.forEach(as => {
+        const asBaseUrl = getBaseUrl(as, periodBaseUrl);
+        const contentType = as.getAttribute('contentType') || '';
+        const mimeType = as.getAttribute('mimeType') || '';
+        const lang = as.getAttribute('lang') || '';
+        const codecs = as.getAttribute('codecs') || '';
+        const segTemplate = as.querySelector(':scope > SegmentTemplate');
+
+        let trackType = contentType || mimeType.split('/')[0] || 'unknown';
+        if (trackType === 'text') trackType = 'subtitles';
+
+        const reps = as.querySelectorAll('Representation');
+        reps.forEach(rep => {
+          const repBaseUrl = getBaseUrl(rep, asBaseUrl);
+          const repId = rep.getAttribute('id') || '';
+          const repBandwidth = rep.getAttribute('bandwidth') || '';
+          const repWidth = rep.getAttribute('width') || as.getAttribute('width') || '';
+          const repHeight = rep.getAttribute('height') || as.getAttribute('height') || '';
+          const repCodecs = rep.getAttribute('codecs') || codecs;
+          const repMimeType = rep.getAttribute('mimeType') || mimeType;
+
+          // Find init URL
+          let initUrl = null;
+          const repSegTemplate = rep.querySelector(':scope > SegmentTemplate') || segTemplate;
+          if (repSegTemplate) {
+            const initAttr = repSegTemplate.getAttribute('initialization');
+            if (initAttr) {
+              const resolved = initAttr
+                .replace(/\$RepresentationID\$/g, repId)
+                .replace(/\$Bandwidth\$/g, repBandwidth)
+                .replace(/\$Number\$/g, '1');
+              initUrl = resolveUrl(repBaseUrl, resolved);
+            }
+          }
+
+          // Check SegmentBase
+          const segBase = rep.querySelector('SegmentBase') || as.querySelector('SegmentBase');
+          if (!initUrl && segBase) {
+            const initEl = segBase.querySelector('Initialization');
+            if (initEl) {
+              const range = initEl.getAttribute('range');
+              const sourceURL = initEl.getAttribute('sourceURL');
+              if (sourceURL) {
+                initUrl = resolveUrl(repBaseUrl, sourceURL);
+              } else if (range) {
+                initUrl = repBaseUrl;
+              }
+            }
+          }
+
+          // Check SegmentList
+          const segList = rep.querySelector('SegmentList') || as.querySelector('SegmentList');
+          if (!initUrl && segList) {
+            const initEl = segList.querySelector('Initialization');
+            if (initEl) {
+              const sourceURL = initEl.getAttribute('sourceURL');
+              if (sourceURL) initUrl = resolveUrl(repBaseUrl, sourceURL);
+            }
+          }
+
+          const label = buildDASHLabel(trackType, repWidth, repHeight, repBandwidth, repCodecs, lang, repId);
+
+          tracks.push({
+            type: trackType,
+            label,
+            bandwidth: repBandwidth,
+            resolution: repWidth && repHeight ? repWidth + 'x' + repHeight : '',
+            codecs: repCodecs,
+            mimeType: repMimeType,
+            language: lang,
+            initUrl,
+            repId,
+            period: periods.length > 1 ? 'Period ' + (pi + 1) : ''
+          });
+        });
+      });
+    });
+
+    return tracks;
+  }
+
+  function getBaseUrl(element, parentBase) {
+    const baseUrlEl = element.querySelector(':scope > BaseURL');
+    if (baseUrlEl && baseUrlEl.textContent.trim()) {
+      const val = baseUrlEl.textContent.trim();
+      if (/^https?:\/\//i.test(val)) return val;
+      return resolveUrl(parentBase, val);
+    }
+    return parentBase;
+  }
+
+  function buildDASHLabel(type, w, h, bw, codecs, lang, repId) {
+    const parts = [];
+    if (w && h) parts.push(w + 'x' + h);
+    if (bw) parts.push(Math.round(parseInt(bw) / 1000) + ' kbps');
+    if (codecs) parts.push(codecs);
+    if (lang) parts.push(lang);
+    if (!parts.length && repId) parts.push('Rep ' + repId);
+    return parts.join(' · ') || type;
+  }
+
+  // ── Manifest Scanner Entry ──
+
+  if (loadManifestBtn) {
+    loadManifestBtn.addEventListener('click', scanManifest);
+    manifestUrlInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') scanManifest();
+    });
+  }
+
+  async function scanManifest() {
+    // Clear init URL / file results state
+    fileUrlInput.value = '';
+    resultsEl.style.display = 'none';
+    clearError();
+    clearManifestError();
+    manifestResults.innerHTML = '';
+    manifestLoading.style.display = 'flex';
+
+    const url = manifestUrlInput.value.trim();
+    if (!url) {
+      manifestLoading.style.display = 'none';
+      showManifestError('Please enter a manifest URL.');
+      return;
+    }
+
+    try {
+      new URL(url);
+    } catch {
+      manifestLoading.style.display = 'none';
+      showManifestError('Invalid URL format.');
+      return;
+    }
+
+    try {
+      const text = await fetchWithCors(url);
+      addUrlToHistory(url);
+      const type = detectManifestType(text, url);
+
+      if (!type) {
+        throw new Error('Could not detect manifest type. Expected HLS (#EXTM3U) or DASH (<MPD>).');
+      }
+
+      let tracks = [];
+
+      if (type === 'hls') {
+        const { isMaster, tracks: masterTracks } = parseHLSMaster(text, url);
+
+        if (isMaster && masterTracks.length > 0) {
+          // For each variant, fetch the media playlist to find init segments
+          const fetchPromises = masterTracks.map(async (track) => {
+            if (!track.isVariant || !track.uri) return track;
+            try {
+              const playlistText = await fetchWithCors(track.uri);
+              const { initUri } = parseHLSMediaPlaylist(playlistText, track.uri);
+              track.initUrl = initUri;
+            } catch {
+              track.initUrl = null;
+              track.fetchError = 'Failed to fetch variant playlist';
+            }
+            return track;
+          });
+
+          tracks = await Promise.all(fetchPromises);
+        } else {
+          // It's a media playlist directly
+          const { initUri } = parseHLSMediaPlaylist(text, url);
+          if (initUri) {
+            tracks.push({
+              type: 'media',
+              label: 'Media Playlist',
+              initUrl: initUri,
+              uri: url
+            });
+          } else {
+            throw new Error('No #EXT-X-MAP found in this media playlist. Cannot identify init segment.');
+          }
+        }
+      } else {
+        // DASH
+        tracks = parseDASHManifest(text, url);
+      }
+
+      manifestLoading.style.display = 'none';
+      renderManifestTracks(tracks, type);
+
+    } catch (err) {
+      manifestLoading.style.display = 'none';
+      showManifestError(err.message);
+    }
+  }
+
+  // ── Render Manifest Results ──
+
+  function renderManifestTracks(tracks, manifestType) {
+    manifestResults.innerHTML = '';
+
+    if (tracks.length === 0) {
+      manifestResults.innerHTML = '<div class="manifest-empty">No tracks found in this manifest.</div>';
+      return;
+    }
+
+    // Summary
+    const summary = document.createElement('div');
+    summary.className = 'manifest-summary';
+    const typeCounts = {};
+    tracks.forEach(t => { typeCounts[t.type] = (typeCounts[t.type] || 0) + 1; });
+    const badges = Object.entries(typeCounts).map(([type, count]) =>
+      `<span class="manifest-type-badge manifest-type-${type}">${type} (${count})</span>`
+    ).join(' ');
+    summary.innerHTML = `<span class="manifest-format-badge">${manifestType.toUpperCase()}</span> ${badges} <span class="manifest-total">${tracks.length} track${tracks.length !== 1 ? 's' : ''}</span>`;
+    manifestResults.appendChild(summary);
+
+    // Track list
+    const list = document.createElement('div');
+    list.className = 'manifest-track-list';
+
+    tracks.forEach((track, idx) => {
+      const card = document.createElement('div');
+      card.className = 'manifest-track-card';
+
+      const typeIcon = getTrackIcon(track.type);
+      const header = document.createElement('div');
+      header.className = 'manifest-track-header';
+      header.innerHTML = `
+        <span class="manifest-track-icon">${typeIcon}</span>
+        <span class="manifest-track-type manifest-type-${track.type}">${track.type}</span>
+        <span class="manifest-track-label">${escHtml(track.label)}</span>
+      `;
+      card.appendChild(header);
+
+      // Details row
+      const details = document.createElement('div');
+      details.className = 'manifest-track-details';
+      const detailParts = [];
+      if (track.codecs) detailParts.push(`<span class="manifest-detail-item">Codecs: <code>${escHtml(track.codecs)}</code></span>`);
+      if (track.language) detailParts.push(`<span class="manifest-detail-item">Lang: ${escHtml(track.language)}</span>`);
+      if (track.period) detailParts.push(`<span class="manifest-detail-item">${escHtml(track.period)}</span>`);
+      if (track.fetchError) detailParts.push(`<span class="manifest-detail-item manifest-detail-error">⚠ ${escHtml(track.fetchError)}</span>`);
+      if (detailParts.length) {
+        details.innerHTML = detailParts.join('');
+        card.appendChild(details);
+      }
+
+      // Action button
+      const actions = document.createElement('div');
+      actions.className = 'manifest-track-actions';
+
+      if (track.initUrl) {
+        const inspectBtn = document.createElement('button');
+        inspectBtn.className = 'action-btn small-btn';
+        inspectBtn.textContent = '🔍 Inspect Init Segment';
+        inspectBtn.addEventListener('click', () => loadInitSegment(track, inspectBtn));
+        actions.appendChild(inspectBtn);
+
+        const copyUrlBtn = document.createElement('button');
+        copyUrlBtn.className = 'action-btn small-btn';
+        copyUrlBtn.textContent = '📋 Copy URL';
+        copyUrlBtn.addEventListener('click', () => {
+          navigator.clipboard.writeText(track.initUrl).then(() => {
+            copyUrlBtn.textContent = '✓ Copied';
+            setTimeout(() => { copyUrlBtn.textContent = '📋 Copy URL'; }, 1500);
+          });
+        });
+        actions.appendChild(copyUrlBtn);
+
+        const urlSpan = document.createElement('code');
+        urlSpan.className = 'manifest-init-url';
+        urlSpan.textContent = track.initUrl.length > 80 ? '...' + track.initUrl.slice(-77) : track.initUrl;
+        urlSpan.title = track.initUrl;
+        actions.appendChild(urlSpan);
+      } else {
+        const noInit = document.createElement('span');
+        noInit.className = 'manifest-no-init';
+        noInit.textContent = 'No init segment found';
+        actions.appendChild(noInit);
+      }
+
+      card.appendChild(actions);
+      list.appendChild(card);
+    });
+
+    manifestResults.appendChild(list);
+  }
+
+  function getTrackIcon(type) {
+    switch (type) {
+      case 'video': return '🎬';
+      case 'audio': return '🔊';
+      case 'subtitles': case 'text': return '📝';
+      case 'iframe': return '🖼️';
+      default: return '📦';
+    }
+  }
+
+  async function loadInitSegment(track, btn) {
+    const origText = btn.textContent;
+    btn.textContent = '⏳ Loading...';
+    btn.disabled = true;
+
+    try {
+      const buffer = await fetchBinaryWithCors(track.initUrl);
+
+      if (buffer.byteLength === 0) throw new Error('Empty response');
+
+      // Use the existing processBuffer to parse and render
+      const fileName = track.initUrl.split('/').pop().split('?')[0] || 'init.mp4';
+      addUrlToHistory(track.initUrl);
+      processBuffer(buffer, `[${track.type}] ${fileName}`, buffer.byteLength, track.initUrl);
+
+      // Scroll to results
+      resultsEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      btn.textContent = '✓ Loaded';
+      btn.disabled = false;
+      setTimeout(() => { btn.textContent = origText; }, 2000);
+    } catch (err) {
+      btn.textContent = '✗ Failed';
+      btn.disabled = false;
+      setTimeout(() => { btn.textContent = origText; }, 2000);
+      showManifestError('Failed to load init segment: ' + err.message);
+    }
   }
 
 })();
